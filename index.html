@@ -45,6 +45,17 @@
             opacity: 0.9;
         }
 
+        .admin-badge {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            background: rgba(255,255,255,0.25);
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
         .content {
             padding: 30px;
         }
@@ -343,86 +354,6 @@
             transform: scale(0.98);
         }
 
-        .time-quick-buttons {
-            display: flex;
-            gap: 8px;
-            flex-wrap: wrap;
-        }
-
-        .time-preset-btn {
-            flex: 1;
-            min-width: 60px;
-            padding: 12px 8px;
-            background: #f3f4f6;
-            color: #374151;
-            border: 2px solid #e5e7eb;
-            border-radius: 10px;
-            font-size: 15px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.2s;
-        }
-
-        .time-preset-btn:hover {
-            background: #667eea;
-            color: white;
-            border-color: #667eea;
-            transform: translateY(-2px);
-        }
-
-        .time-preset-btn:active {
-            transform: translateY(0);
-        }
-
-        .quick-time-btn-small {
-            flex: 1;
-            min-width: 70px;
-            padding: 12px 8px;
-            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
-            color: white;
-            border: none;
-            border-radius: 10px;
-            font-size: 14px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.2s;
-        }
-
-        .quick-time-btn-small:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 4px 12px rgba(16, 185, 129, 0.4);
-        }
-
-        .quick-time-btn-small:active {
-            transform: translateY(0);
-        }
-
-        .time-text-input {
-            width: 100%;
-            padding: 15px;
-            border: 3px solid #e5e7eb;
-            border-radius: 12px;
-            font-size: 20px;
-            font-weight: 600;
-            color: #333;
-            background: white;
-            text-align: center;
-            letter-spacing: 2px;
-            transition: all 0.3s;
-        }
-
-        .time-text-input:focus {
-            outline: none;
-            border-color: #667eea;
-            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
-        }
-
-        .time-text-input::placeholder {
-            color: #9ca3af;
-            font-weight: 400;
-            letter-spacing: normal;
-        }
-
         .rooms-grid {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
@@ -532,6 +463,7 @@
             margin-bottom: 20px;
             border-bottom: 2px solid #e5e7eb;
             flex-wrap: wrap;
+            align-items: center;
         }
 
         .tab {
@@ -549,6 +481,25 @@
         .tab.active {
             color: #667eea;
             border-bottom-color: #667eea;
+        }
+
+        .admin-lock-btn {
+            margin-left: auto;
+            padding: 10px 16px;
+            background: #f3f4f6;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .admin-lock-btn:hover {
+            background: #e5e7eb;
+        }
+
+        .admin-lock-btn.unlocked {
+            background: #d1fae5;
         }
 
         .tab-content {
@@ -893,14 +844,16 @@
         <div class="header">
             <h1>🧹 Registro Pulizie</h1>
             <div class="date-display" id="currentDate"></div>
+            <div class="admin-badge" id="adminBadge" style="display:none;">👤 Modalità Admin</div>
         </div>
 
         <div class="content">
             <div class="tabs">
                 <button class="tab active" onclick="switchTab('registro')">📝 Registro</button>
-                <button class="tab" onclick="switchTab('statistiche')">📊 Statistiche</button>
                 <button class="tab" onclick="switchTab('calendario')">📅 Calendario</button>
-                <button class="tab" onclick="switchTab('analisi')">📈 Analisi Avanzate</button>
+                <button class="tab admin-tab" style="display:none;" onclick="switchTab('statistiche')">📊 Statistiche</button>
+                <button class="tab admin-tab" style="display:none;" onclick="switchTab('analisi')">📈 Analisi Avanzate</button>
+                <button class="admin-lock-btn" id="adminLockBtn" onclick="toggleAdmin()">🔐</button>
             </div>
 
             <!-- TAB REGISTRO -->
@@ -963,7 +916,7 @@
                 <div id="successMessage" style="display: none;"></div>
             </div>
 
-            <!-- TAB STATISTICHE BASE -->
+            <!-- TAB STATISTICHE BASE (ADMIN) -->
             <div id="statistiche" class="tab-content">
                 <div class="section">
                     <div class="section-title">📊 Statistiche Mese Corrente</div>
@@ -992,7 +945,7 @@
                 </div>
             </div>
 
-            <!-- TAB CALENDARIO (ADMIN) -->
+            <!-- TAB CALENDARIO -->
             <div id="calendario" class="tab-content">
                 <div class="calendar-month-nav">
                     <button onclick="changeCalendarMonth(-1)">← Mese Prec.</button>
@@ -1119,8 +1072,72 @@
         // Initialize Firebase
         firebase.initializeApp(firebaseConfig);
         const db = firebase.firestore();
-        
-            // Firestore Helper Functions
+
+        db.enablePersistence()
+          .then(() => {
+              console.log('✅ Persistenza offline attivata');
+          })
+          .catch((err) => {
+              if (err.code === 'failed-precondition') {
+                  console.warn('⚠️ Persistenza non disponibile (più tab aperte?)');
+              } else if (err.code === 'unimplemented') {
+                  console.warn('⚠️ Browser non supporta persistenza');
+              }
+          });
+
+        // ==========================================
+        // GESTIONE RUOLO ADMIN / OPERATORE
+        // ==========================================
+        // Cambia questa password con una a tua scelta!
+        const ADMIN_PASSWORD = "pulizie2026";
+        let isAdmin = false;
+
+        function toggleAdmin() {
+            if (isAdmin) {
+                if (confirm('Vuoi uscire dalla modalità amministratore?')) {
+                    isAdmin = false;
+                    updateAdminUI();
+                }
+                return;
+            }
+            const pwd = prompt('🔐 Inserisci la password amministratore:');
+            if (pwd === null) return;
+            if (pwd === ADMIN_PASSWORD) {
+                isAdmin = true;
+                updateAdminUI();
+            } else {
+                alert('❌ Password errata');
+            }
+        }
+
+        function updateAdminUI() {
+            document.querySelectorAll('.admin-tab').forEach(tab => {
+                tab.style.display = isAdmin ? 'inline-block' : 'none';
+            });
+
+            const lockBtn = document.getElementById('adminLockBtn');
+            lockBtn.textContent = isAdmin ? '🔓' : '🔐';
+            lockBtn.classList.toggle('unlocked', isAdmin);
+
+            document.getElementById('adminBadge').style.display = isAdmin ? 'block' : 'none';
+
+            // Se esco da admin mentre sono su un tab riservato, torno al Registro
+            if (!isAdmin) {
+                const activeContent = document.querySelector('.tab-content.active');
+                if (activeContent && (activeContent.id === 'statistiche' || activeContent.id === 'analisi')) {
+                    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+                    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+                    document.querySelector('.tabs .tab').classList.add('active');
+                    document.getElementById('registro').classList.add('active');
+                }
+            }
+
+            // Richiudi eventuali dettagli giorno aperti e ricarica il calendario
+            document.getElementById('dayDetailsSection').style.display = 'none';
+            loadCalendar();
+        }
+
+        // Firestore Helper Functions
         async function saveRecordToFirestore(record) {
             try {
                 await db.collection('cleaningRecords').doc(record.date).set(record);
@@ -1141,12 +1158,10 @@
                     records.push(doc.data());
                 });
                 console.log(`✅ Caricati ${records.length} record da Firebase`);
-                // Salva anche in localStorage come backup
                 localStorage.setItem('cleaningRecords', JSON.stringify(records));
                 return records;
             } catch (error) {
                 console.error('❌ Errore caricamento Firebase:', error);
-                // Fallback a localStorage
                 const localRecords = JSON.parse(localStorage.getItem('cleaningRecords') || '[]');
                 console.log(`📦 Usati ${localRecords.length} record da backup locale`);
                 return localRecords;
@@ -1170,19 +1185,17 @@
         let currentCalendarDate = new Date();
         let isEditing = false;
         let editingDate = null;
-        let currentPickerType = null; // 'start' o 'end'
+        let currentPickerType = null;
         let selectedHour = 8;
         let selectedMinute = 0;
 
-        // Inizializzazione
         function init() {
             updateDateDisplay();
             createRoomButtons();
             loadStatistics();
             initializeFilters();
-            loadCalendar(); // Carica sempre il calendario
+            loadCalendar();
             
-            // Imposta data corrente nel campo
             const today = new Date().toISOString().split('T')[0];
             document.getElementById('workDate').value = today;
         }
@@ -1194,7 +1207,6 @@
         }
 
         function createRoomButtons() {
-            // Crea pulsanti PARTENZE
             const partenzeGrid = document.getElementById('partenzeGrid');
             if (partenzeGrid) {
                 partenzeGrid.innerHTML = '';
@@ -1207,7 +1219,6 @@
                 });
             }
             
-            // Crea pulsanti RIASSETTI
             const riassettiGrid = document.getElementById('riassettiGrid');
             if (riassettiGrid) {
                 riassettiGrid.innerHTML = '';
@@ -1230,10 +1241,16 @@
             
             if (existing && !isEditing) {
                 warningDiv.className = 'warning-message';
-                warningDiv.innerHTML = `
-                    <span>⚠️ Esiste già una registrazione per questa data!</span>
-                    <button onclick="editRecord('${selectedDate}')">Modifica</button>
-                `;
+                if (isAdmin) {
+                    warningDiv.innerHTML = `
+                        <span>⚠️ Esiste già una registrazione per questa data!</span>
+                        <button onclick="editRecord('${selectedDate}')">Modifica</button>
+                    `;
+                } else {
+                    warningDiv.innerHTML = `
+                        <span>⚠️ Esiste già una registrazione per questa data. Salvando la sovrascriverai.</span>
+                    `;
+                }
                 warningDiv.style.display = 'flex';
             } else {
                 warningDiv.style.display = 'none';
@@ -1241,6 +1258,7 @@
         }
 
         function editRecord(date) {
+            if (!isAdmin) return; // solo admin può modificare
             const records = JSON.parse(localStorage.getItem('cleaningRecords') || '[]');
             const record = records.find(r => r.date === date);
             
@@ -1249,46 +1267,28 @@
                 return;
             }
 
-            // Passa al tab registro
-            switchTab('registro');
-            document.querySelector('.tab[onclick*="registro"]').click();
+            switchToRegistroTab();
             
-            // Imposta modalità modifica
             isEditing = true;
             editingDate = date;
             
-            // Carica i dati nel form
             document.getElementById('workDate').value = record.date;
-            
-            // Imposta gli orari nei display
             document.getElementById('startTimeDisplay').textContent = record.startTime;
             document.getElementById('endTimeDisplay').textContent = record.endTime;
             
-            // Seleziona le camere PARTENZE e RIASSETTI
             selectedPartenze = record.partenze ? [...record.partenze] : [];
             selectedRiassetti = record.riassetti ? [...record.riassetti] : [];
             
-            // Seleziona i pulsanti partenze
             document.querySelectorAll('#partenzeGrid .room-btn').forEach(btn => {
                 const roomNum = parseInt(btn.textContent.replace('Camera ', ''));
-                if (selectedPartenze.includes(roomNum)) {
-                    btn.classList.add('selected');
-                } else {
-                    btn.classList.remove('selected');
-                }
+                btn.classList.toggle('selected', selectedPartenze.includes(roomNum));
             });
             
-            // Seleziona i pulsanti riassetti
             document.querySelectorAll('#riassettiGrid .room-btn').forEach(btn => {
                 const roomNum = parseInt(btn.textContent.replace('Camera ', ''));
-                if (selectedRiassetti.includes(roomNum)) {
-                    btn.classList.add('selected');
-                } else {
-                    btn.classList.remove('selected');
-                }
+                btn.classList.toggle('selected', selectedRiassetti.includes(roomNum));
             });
             
-            // Aggiorna UI
             document.getElementById('saveBtn').textContent = '✏️ Aggiorna Registrazione';
             updateSaveButton();
             
@@ -1300,8 +1300,14 @@
             `;
             warningDiv.style.display = 'flex';
             
-            // Scroll to top
             window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function switchToRegistroTab() {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            document.querySelector('.tabs .tab').classList.add('active');
+            document.getElementById('registro').classList.add('active');
         }
 
         function cancelEdit() {
@@ -1313,6 +1319,7 @@
         }
 
         function deleteRecord(date) {
+            if (!isAdmin) return;
             if (!confirm(`⚠️ Sei sicuro di voler eliminare la registrazione del ${new Date(date).toLocaleDateString('it-IT')}?\n\nQuesta operazione non può essere annullata.`)) {
                 return;
             }
@@ -1321,7 +1328,6 @@
             records = records.filter(r => r.date !== date);
             localStorage.setItem('cleaningRecords', JSON.stringify(records));
             
-            // Aggiorna tutte le viste
             loadStatistics();
             loadCalendar();
             applyFilters();
@@ -1371,11 +1377,9 @@
             btn.disabled = !(validStart && validEnd && hasRooms);
         }
 
-        // TIME PICKER FUNCTIONS
         function openTimePicker(type) {
             currentPickerType = type;
             
-            // Ottieni il tempo corrente o usa default
             let currentTime = type === 'start' 
                 ? document.getElementById('startTimeDisplay').textContent 
                 : document.getElementById('endTimeDisplay').textContent;
@@ -1397,9 +1401,7 @@
             const hourWheel = document.getElementById('hourWheel');
             const minuteWheel = document.getElementById('minuteWheel');
             
-            // Crea elementi ore (00-23)
             hourWheel.innerHTML = '';
-            // Padding top e bottom per centrare
             hourWheel.innerHTML += '<div style="height: 75px;"></div>';
             for (let i = 0; i < 24; i++) {
                 const item = document.createElement('div');
@@ -1410,7 +1412,6 @@
             }
             hourWheel.innerHTML += '<div style="height: 75px;"></div>';
             
-            // Crea elementi minuti (00-59)
             minuteWheel.innerHTML = '';
             minuteWheel.innerHTML += '<div style="height: 75px;"></div>';
             for (let i = 0; i < 60; i++) {
@@ -1422,14 +1423,12 @@
             }
             minuteWheel.innerHTML += '<div style="height: 75px;"></div>';
             
-            // Scroll iniziale alle posizioni corrette
             setTimeout(() => {
                 hourWheel.scrollTop = selectedHour * 50;
                 minuteWheel.scrollTop = selectedMinute * 50;
                 updatePickerHighlight();
             }, 100);
             
-            // Event listeners per scroll
             hourWheel.addEventListener('scroll', () => {
                 clearTimeout(hourWheel.scrollTimeout);
                 hourWheel.scrollTimeout = setTimeout(() => {
@@ -1452,7 +1451,6 @@
             const itemHeight = 50;
             const nearest = Math.round(scrollTop / itemHeight) * itemHeight;
             
-            // Solo se è significativamente diverso
             if (Math.abs(scrollTop - nearest) > 5) {
                 wheel.scrollTo({ top: nearest, behavior: 'smooth' });
             }
@@ -1471,7 +1469,6 @@
             const hourIndex = Math.round(hourWheel.scrollTop / itemHeight);
             const minuteIndex = Math.round(minuteWheel.scrollTop / itemHeight);
             
-            // Aggiorna classe active
             document.querySelectorAll('#hourWheel .time-picker-item').forEach((item, idx) => {
                 item.classList.toggle('active', idx === hourIndex);
             });
@@ -1529,14 +1526,11 @@
                 totalRooms: selectedPartenze.length + selectedRiassetti.length
             };
 
-            // Salva su Firebase
-            const saved = await saveRecordToFirestore(record);
+            await saveRecordToFirestore(record);
             
-            // Salva anche in localStorage come backup
             let records = JSON.parse(localStorage.getItem('cleaningRecords') || '[]');
             
             if (isEditing) {
-                // Modifica record esistente
                 const index = records.findIndex(r => r.date === editingDate);
                 if (index !== -1) {
                     records[index] = record;
@@ -1552,7 +1546,6 @@
                 editingDate = null;
                 document.getElementById('saveBtn').textContent = '💾 Salva Registrazione';
             } else {
-                // Controlla se esiste già un record per questa data
                 const existingIndex = records.findIndex(r => r.date === selectedDate);
                 if (existingIndex !== -1) {
                     if (!confirm('Esiste già una registrazione per questa data. Vuoi sovrascriverla?')) {
@@ -1585,7 +1578,6 @@
             document.getElementById('endTimeDisplay').textContent = '--:--';
             document.getElementById('saveBtn').disabled = true;
             
-            // Reset data a oggi
             const today = new Date().toISOString().split('T')[0];
             document.getElementById('workDate').value = today;
             
@@ -1595,7 +1587,6 @@
             
             document.getElementById('warningMessage').style.display = 'none';
             
-            // Reset stato modifica
             isEditing = false;
             editingDate = null;
             document.getElementById('saveBtn').textContent = '💾 Salva Registrazione';
@@ -1633,6 +1624,11 @@
         }
 
         function switchTab(tab) {
+            // blocca l'accesso ai tab admin se non si è admin
+            if ((tab === 'statistiche' || tab === 'analisi') && !isAdmin) {
+                return;
+            }
+
             document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
             document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
             
@@ -1646,14 +1642,12 @@
             } else if (tab === 'analisi') {
                 applyFilters();
             } else if (tab === 'registro') {
-                // Se non stiamo modificando, assicurati che il form sia pulito
                 if (!isEditing) {
                     checkExistingRecord();
                 }
             }
         }
 
-        // CALENDAR FUNCTIONS
         async function loadCalendar() {
             const year = currentCalendarDate.getFullYear();
             const month = currentCalendarDate.getMonth();
@@ -1723,7 +1717,6 @@
             const section = document.getElementById('dayDetailsSection');
             const details = document.getElementById('dayDetails');
             
-            const { hours, minutes } = calculateHours(record.startTime, record.endTime);
             const date = new Date(record.date).toLocaleDateString('it-IT', { 
                 weekday: 'long', 
                 year: 'numeric', 
@@ -1733,17 +1726,34 @@
             
             const partenze = record.partenze || [];
             const riassetti = record.riassetti || [];
+
+            let hoursBlock = '';
+            let editButtonBlock = '';
+
+            if (isAdmin) {
+                const { hours, minutes } = calculateHours(record.startTime, record.endTime);
+                hoursBlock = `
+                    <div class="detail-item">
+                        <span class="detail-label">⏰ Orario:</span>
+                        <span class="detail-value">${record.startTime} - ${record.endTime}</span>
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">🕐 Ore Lavorate:</span>
+                        <span class="detail-value">${hours}h ${minutes}m</span>
+                    </div>
+                `;
+                editButtonBlock = `
+                    <div style="margin-top: 20px;">
+                        <button class="export-btn" onclick="editRecord('${record.date}')" style="width: 100%;">
+                            ✏️ Modifica Registrazione
+                        </button>
+                    </div>
+                `;
+            }
             
             details.innerHTML = `
                 <h3>📅 ${date}</h3>
-                <div class="detail-item">
-                    <span class="detail-label">⏰ Orario:</span>
-                    <span class="detail-value">${record.startTime} - ${record.endTime}</span>
-                </div>
-                <div class="detail-item">
-                    <span class="detail-label">🕐 Ore Lavorate:</span>
-                    <span class="detail-value">${hours}h ${minutes}m</span>
-                </div>
+                ${hoursBlock}
                 <div class="detail-item">
                     <span class="detail-label">🚪 PARTENZE:</span>
                     <span class="detail-value">${partenze.length > 0 ? partenze.join(', ') : 'Nessuna'}</span>
@@ -1756,17 +1766,12 @@
                     <span class="detail-label">📊 Totale:</span>
                     <span class="detail-value">${partenze.length + riassetti.length} camere (${partenze.length}P + ${riassetti.length}R)</span>
                 </div>
-                <div style="margin-top: 20px;">
-                    <button class="export-btn" onclick="editRecord('${record.date}')" style="width: 100%;">
-                        ✏️ Modifica Registrazione
-                    </button>
-                </div>
+                ${editButtonBlock}
             `;
             
             section.style.display = 'block';
         }
 
-        // FILTER FUNCTIONS
         function initializeFilters() {
             const monthSelect = document.getElementById('filterMonth');
             const months = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 
@@ -1861,6 +1866,7 @@
         }
 
         async function exportToCSV() {
+            if (!isAdmin) return;
             const records = await loadRecordsFromFirestore();
             if (records.length === 0) {
                 alert('Nessun dato da esportare');
