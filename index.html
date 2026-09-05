@@ -1693,13 +1693,18 @@
                 const record = monthRecords[day];
                 if (record) {
                     dayEl.classList.add('worked');
-                    const partenze = record.totalPartenze || record.partenze?.length || 0;
-                    const riassetti = record.totalRiassetti || record.riassetti?.length || 0;
-                    dayEl.innerHTML = `
-                        <div class="calendar-day-number">${day}</div>
-                        <div class="calendar-day-rooms">P:${partenze} R:${riassetti}</div>
-                    `;
-                    dayEl.onclick = () => showDayDetails(record);
+                    if (isAdmin) {
+                        const partenze = record.totalPartenze || record.partenze?.length || 0;
+                        const riassetti = record.totalRiassetti || record.riassetti?.length || 0;
+                        dayEl.innerHTML = `
+                            <div class="calendar-day-number">${day}</div>
+                            <div class="calendar-day-rooms">P:${partenze} R:${riassetti}</div>
+                        `;
+                        dayEl.onclick = () => showDayDetails(record);
+                    } else {
+                        // Operatore: vede solo che il giorno è stato lavorato, nessun dettaglio
+                        dayEl.innerHTML = `<div class="calendar-day-number">${day}</div>`;
+                    }
                 } else {
                     dayEl.innerHTML = `<div class="calendar-day-number">${day}</div>`;
                 }
