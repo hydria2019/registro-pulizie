@@ -1089,8 +1089,8 @@
         // GESTIONE RUOLO ADMIN / OPERATORE
         // ==========================================
         // Cambia questa password con una a tua scelta!
-        const ADMIN_PASSWORD = "pul2026?";
-        let isAdmin = false;
+        const ADMIN_PASSWORD = "pulizie2026";
+        let isAdmin = true;
 
         function toggleAdmin() {
             if (isAdmin) {
@@ -1898,6 +1898,9 @@
         }
 
         init();
+        updateAdminUI();
+        document.getElementById('adminLockBtn').style.display = 'none';
+        document.getElementById('adminBadge').style.display = 'none';
     </script>
 </body>
 </html>
